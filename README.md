@@ -107,6 +107,14 @@ Open the `android/` directory in Android Studio and let Gradle sync. Build/insta
 No arbitrary terminal/shell execution, Termux command execution, or unrestricted host filesystem browsing is exposed. No background microphone/camera capture is implemented. A future file-transfer feature should be explicitly enabled and scoped to a directory, and webcam/audio should use visible permission prompts and a separate encrypted WebRTC media path. The laptop process remains the authority; the phone app does not silently gain Android system privileges.
 
 
+## Media library and Android companion
+
+The `/library` UI is split into reusable HTML, CSS, and JavaScript modules. It supports scoped folder browsing, media-type filters, list/grid layouts, uploads, audio queue playback, browser video/image previews, a preferences dialog, and ticketed downloads. Configure `POCKETREMOTE_SHARE` to the one folder you intend to share; the default is `~/PocketShare`. The Android companion includes a native MediaStore browser for permission-granted local audio, video and images, with SQLite-backed recent-open history. Bluetooth pairing opens Android's system UI; it is not advertised as a remote-desktop transport because both endpoints still need a matching Bluetooth protocol.
+
+Active sessions now use a sliding idle timeout with a hard 24-hour cap. Set `POCKETREMOTE_SESSION_TTL` to choose the idle window (60–86400 seconds). This improves long active sessions without creating indefinite credentials.
+
+Open-source references and reuse/attribution policy are recorded in [`docs/OPEN_SOURCE_INTEGRATION.md`](docs/OPEN_SOURCE_INTEGRATION.md). Library implementation details are in [`docs/LIBRARY.md`](docs/LIBRARY.md).
+
 ## Full documentation
 
 Start at [`docs/README.md`](docs/README.md). The documentation covers architecture, the security model, troubleshooting, operations, Docker/Compose, virtualization, and a proposed server-lab roadmap.

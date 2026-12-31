@@ -36,3 +36,19 @@ def test_admin_can_revoke_paired_device_but_not_host_session():
     assert paired not in store.sessions
     assert not store.revoke(host_id)
     assert host in store.sessions
+
+
+def test_active_session_uses_sliding_idle_timeout_with_24_hour_cap(monkeypatch):
+    import pocketremote.sessions as sessions_module
+    clock = {"mono": 100.0, "wall": 1000.0}
+    monkeypatch.setattr(sessions_module.time, "monotonic", lambda: clock["mono"])
+    monkeypatch.setattr(sessions_module.time, "time", lambda: clock["wall"])
+    store = SessionStore(ttl=60)
+    token = store.issue("Phone")
+    first_expiry = store.sessions[token]["expires"]
+    clock["mono"] += 50
+    clock["wall"] += 50
+    assert store.valid(token)
+    assert store.sessions[token]["expires"] > first_expiry
+    clock["mono"] = store.sessions[token]["hard_expires"] + 1
+    assert not store.valid(token)

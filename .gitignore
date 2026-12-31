@@ -9,3 +9,7 @@ build/
 *.egg-info/
 .DS_Store
 rust/target/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/

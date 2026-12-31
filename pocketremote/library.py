@@ -1,11 +1,13 @@
 """Share one folder (local disk, NAS mount or rclone mount) with paired devices."""
-import os, secrets, time
+import os, secrets, time, mimetypes
 from pathlib import Path
 from urllib.parse import quote
 from aiohttp import web
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-AUDIO = {".mp3", ".m4a", ".ogg", ".opus", ".flac", ".wav", ".aac"}
+AUDIO = {".mp3", ".m4a", ".ogg", ".opus", ".flac", ".wav", ".aac", ".aiff", ".wma"}
+VIDEO = {".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".mpeg", ".mpg", ".3gp"}
+IMAGE = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".bmp", ".heic", ".svg"}
 
 
 def safe_path(root: Path, rel: str) -> Path:
@@ -37,7 +39,7 @@ def setup_library(app: web.Application, get_session) -> None:
         for p in folder.iterdir():
             try:
                 real = safe_path(root, str(p.relative_to(root)))
-                kind = "dir" if real.is_dir() else "audio" if p.suffix.lower() in AUDIO else "file"
+                kind = "dir" if real.is_dir() else "audio" if p.suffix.lower() in AUDIO else "video" if p.suffix.lower() in VIDEO else "image" if p.suffix.lower() in IMAGE else "file"
                 items.append({"name": p.name, "kind": kind, "size": real.stat().st_size})
             except (OSError, web.HTTPForbidden):
                 continue
@@ -60,9 +62,12 @@ def setup_library(app: web.Application, get_session) -> None:
         path, expires = tickets.get(request.match_info["key"], (None, 0))
         if path is None or expires < time.monotonic():
             raise web.HTTPNotFound(text="Link expired.")
-        headers = {"X-Content-Type-Options": "nosniff"}
-        if path.suffix.lower() not in AUDIO:
-            headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{quote(path.name)}"
+        suffix = path.suffix.lower()
+        inline = suffix in AUDIO or suffix in VIDEO or suffix in IMAGE
+        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        headers = {"X-Content-Type-Options": "nosniff", "Content-Type": content_type}
+        disposition = "inline" if inline else "attachment"
+        headers["Content-Disposition"] = f"{disposition}; filename*=UTF-8''{quote(path.name)}"
         return web.FileResponse(path, headers=headers)  # supports Range, so seeking works
 
     async def upload(request):

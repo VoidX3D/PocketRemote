@@ -23,3 +23,14 @@
 ## Platform boundaries
 
 A normal Android application cannot silently obtain unrestricted control over another device. Secure lock-screen bypass, stealth surveillance, private browser-history extraction, silent permission grants, and unrestricted shell access are out of scope. Device-owner/enterprise capabilities require explicit provisioning and should be a separate managed-device mode, not a hidden escalation.
+
+
+## Implemented companion updates (December 2026)
+
+- Native MediaStore browser for audio, video, and images with category-scoped permission requests and search.
+- SQLite-backed local history of recently opened media; the DB stores URI/name/MIME/timestamp only.
+- Native host profiles remain local to the app.
+- Bluetooth pairing opens Android's system Bluetooth settings. Bluetooth is not yet a desktop-control transport; the host/client need a mutually implemented RFCOMM or Bluetooth-network transport before a session can use it.
+- Long-lived active web sessions refresh their idle expiry when used and have a hard 24-hour cap.
+
+Android Studio/Gradle build and real-device permission flows remain mandatory validation steps; this environment did not contain Gradle or Android build caches.

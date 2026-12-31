@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun App() {
+        val context = LocalContext.current
         val prefs = remember { getSharedPreferences("pocketremote", MODE_PRIVATE) }
         var profiles by remember { mutableStateOf(loadProfiles(prefs)) }
         var selectedId by remember { mutableStateOf(prefs.getString("selected_profile", "") ?: "") }
@@ -103,17 +106,43 @@ class MainActivity : ComponentActivity() {
                 if (url != null) {
                     BackHandler { open = null }
                     Column(Modifier.fillMaxSize()) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("PocketRemote", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { open = null }) { Text("Devices") }
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(shape = RoundedCornerShape(14.dp), color = scheme.primaryContainer, modifier = Modifier.size(42.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Devices, contentDescription = null, tint = scheme.onPrimaryContainer) }
+                            }
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text("PocketRemote", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("PRIVATE DEVICE LINK", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, letterSpacing = 1.2.sp)
+                            }
+                            FilledTonalButton(onClick = { open = null }) {
+                                Icon(Icons.Outlined.Devices, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(7.dp)); Text("Devices")
+                            }
                         }
+                        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = .6f))
                         AndroidView({ web(url) }, Modifier.weight(1f), onRelease = { it.destroy() })
+                        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = .6f))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("POCKETREMOTE", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
+                            Icon(Icons.Outlined.Security, contentDescription = null, tint = scheme.secondary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp)); Text("PRIVATE BY DESIGN", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                        }
                     }
                 } else {
                     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), contentPadding = PaddingValues(vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         item {
-                            Text("PocketRemote", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
-                            Text("Your devices. One control surface.", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                                Surface(shape = RoundedCornerShape(19.dp), color = scheme.primaryContainer, modifier = Modifier.size(58.dp)) {
+                                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Devices, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(30.dp)) }
+                                }
+                                Column {
+                                    Text("PocketRemote", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
+                                    Text("YOUR PRIVATE DEVICE LINK", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, letterSpacing = 1.2.sp)
+                                }
+                            }
+                            Spacer(Modifier.height(9.dp))
+                            Text("Your devices. One control surface.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                            Text("Connect to trusted computers and servers from one simple workspace.", style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
                             Spacer(Modifier.height(4.dp))
                             Surface(color = scheme.primaryContainer.copy(alpha = .7f), shape = RoundedCornerShape(999.dp)) {
                                 Text("PRIVATE REMOTE ACCESS", modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = scheme.onPrimaryContainer, letterSpacing = 1.sp)
@@ -123,8 +152,12 @@ class MainActivity : ComponentActivity() {
                             Surface(color = scheme.surface.copy(alpha = .72f), shape = RoundedCornerShape(28.dp), border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = .9f))) {
                                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Saved hosts", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                        Text("${profiles.size}", color = scheme.onSurfaceVariant)
+                                        Icon(Icons.Outlined.Devices, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(24.dp))
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("Saved hosts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                        Surface(color = scheme.primaryContainer, shape = RoundedCornerShape(999.dp)) {
+                                            Text("${profiles.size}", modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp), color = scheme.onPrimaryContainer, style = MaterialTheme.typography.labelLarge)
+                                        }
                                     }
                                     Text("Save a profile for each computer or PocketRemote host. Profiles stay on this phone.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                                     if (profiles.isEmpty()) Text("No hosts saved yet.", color = scheme.onSurfaceVariant)
@@ -142,21 +175,29 @@ class MainActivity : ComponentActivity() {
                                         if (selectedId == profile.id) AssistChip(onClick = {}, label = { Text("Selected") })
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(onClick = { selectProfile(profile) }, modifier = Modifier.weight(1f)) { Text("Connect") }
-                                        OutlinedButton(onClick = { saveProfiles(profiles.filterNot { it.id == profile.id }) }) { Text("Remove") }
+                                        Button(onClick = { selectProfile(profile) }, modifier = Modifier.weight(1f)) {
+                                            Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)); Text("Connect")
+                                        }
+                                        OutlinedButton(onClick = { saveProfiles(profiles.filterNot { it.id == profile.id }) }) {
+                                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text("Remove")
+                                        }
                                     }
                                 }
                             }
                         }
                         item {
-                            OutlinedButton(onClick = { showAdd = !showAdd }, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (showAdd) "Cancel adding host" else "+ Add host")
+                            Button(onClick = { showAdd = !showAdd }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(if (showAdd) Icons.Outlined.Close else Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(19.dp))
+                                Spacer(Modifier.width(8.dp)); Text(if (showAdd) "Cancel adding host" else "Add a device")
                             }
                         }
                         if (showAdd) item {
                             Surface(color = scheme.surface.copy(alpha = .78f), shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = .9f))) {
                                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text("New host profile", style = MaterialTheme.typography.titleMedium)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Outlined.Link, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(22.dp))
+                                        Spacer(Modifier.width(9.dp)); Text("New host profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                    }
                                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Device name") }, placeholder = { Text("My laptop") }, singleLine = true)
                                     OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Host URL") }, placeholder = { Text("https://remote.example.com") }, singleLine = true)
                                     Text("Use HTTPS or a trusted private VPN. Avoid exposing the host directly to the public internet.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
@@ -169,12 +210,19 @@ class MainActivity : ComponentActivity() {
                                             prefs.edit().putString("selected_profile", selectedId).apply()
                                             name = ""; address = ""; showAdd = false
                                         }
-                                    }, modifier = Modifier.fillMaxWidth(), enabled = address.trim().let { it.startsWith("https://") || it.startsWith("http://") }) { Text("Save host") }
+                                    }, modifier = Modifier.fillMaxWidth(), enabled = address.trim().let { it.startsWith("https://") || it.startsWith("http://") }) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Save device")
+                                    }
                                 }
                             }
                         }
+                        item { ShortcutRow("Local media library", "Browse audio, videos and images on this phone using Android's media index") { startActivity(Intent(this@MainActivity, LocalMediaActivity::class.java)) } }
+                        item { ShortcutRow("Bluetooth pairing", "Open Android Bluetooth settings to pair nearby devices") { permissionPrompt = PermissionAction("Bluetooth pairing", "Android will handle device discovery and pairing. PocketRemote's current remote-desktop protocol uses the host URL over Wi-Fi, LAN or a trusted VPN; Bluetooth pairing alone does not create a remote-control link. A matching Bluetooth transport must be implemented on both endpoints before Bluetooth can carry a PocketRemote session.", "bluetooth") } }
                         item {
-                            Text("Permission setup", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Security, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(25.dp))
+                                Spacer(Modifier.width(10.dp)); Text("Permission setup", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            }
                             Text("Choose each permission deliberately. PocketRemote explains why it may be needed before opening Android's system prompt or settings. Optional permissions are not required to save hosts or use the web dashboard.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                         }
                         item { ShortcutRow("Notifications", if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) "Not granted · optional connection and status alerts" else "Granted or not required on this Android version") { permissionPrompt = PermissionAction("Notifications", "Allow PocketRemote to show connection status and future task alerts. This does not grant access to other apps' notifications.", "notifications") } }
@@ -206,6 +254,7 @@ class MainActivity : ComponentActivity() {
                                 "battery" -> if (Build.VERSION.SDK_INT >= 23) openSystemSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                                 "network" -> openSystemSettings(Settings.ACTION_WIRELESS_SETTINGS)
                                 "developer" -> openSystemSettings(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                                "bluetooth" -> openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
                             }
                         }) { Text(if (request.action == "notifications") "Continue" else "Open settings") }
                     },
@@ -218,14 +267,33 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun ShortcutRow(title: String, description: String, onClick: () -> Unit) {
         Surface(onClick = onClick, color = MaterialTheme.colorScheme.surface.copy(alpha = .72f), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .10f))) {
-            Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .65f), modifier = Modifier.size(42.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(permissionIcon(title), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(21.dp)) }
+                }
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = MaterialTheme.typography.titleSmall)
                     Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Open ›", color = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Outlined.ArrowForward, contentDescription = "Open $title", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
             }
         }
+    }
+
+    @Composable
+    private fun permissionIcon(title: String) = when (title) {
+        "Notifications" -> Icons.Outlined.Notifications
+        "App permissions" -> Icons.Outlined.Settings
+        "Accessibility service" -> Icons.Outlined.Accessibility
+        "Notification access" -> Icons.Outlined.NotificationsActive
+        "Display over other apps" -> Icons.Outlined.Layers
+        "Battery optimization" -> Icons.Outlined.BatteryChargingFull
+        "Network & internet" -> Icons.Outlined.Wifi
+        "Local media library" -> Icons.Outlined.LibraryMusic
+        "Bluetooth pairing" -> Icons.Outlined.Bluetooth
+        "Developer options" -> Icons.Outlined.BugReport
+        else -> Icons.Outlined.Security
     }
 
     private fun loadProfiles(prefs: android.content.SharedPreferences): List<ServerProfile> {

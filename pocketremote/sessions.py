@@ -23,16 +23,21 @@ class SessionStore:
 
     def issue(self, device: str = "Browser", role: str = "controller", admin: bool = False) -> str:
         token = secrets.token_urlsafe(32)
-        self.sessions[token] = {"id": secrets.token_hex(4), "expires": time.monotonic() + self.ttl,
+        now_mono, now_wall = time.monotonic(), time.time()
+        self.sessions[token] = {"id": secrets.token_hex(4), "expires": now_mono + self.ttl,
+                                "hard_expires": now_mono + 86400,
                                 "device": _safe_label(device), "role": role,
-                                "created": time.time(), "last_seen": time.time(), "admin": admin}
+                                "created": now_wall, "last_seen": now_wall, "admin": admin}
         return token
 
     def valid(self, token: str) -> bool:
         session = self.sessions.get(token)
-        if not session or session["expires"] < time.monotonic():
+        now = time.monotonic()
+        if not session or session["expires"] < now or session.get("hard_expires", session["expires"]) < now:
             self.sessions.pop(token, None)
             return False
+        # Sliding idle timeout keeps an actively used session alive, with a strict 24-hour cap.
+        session["expires"] = min(now + self.ttl, session.get("hard_expires", now + self.ttl))
         session["last_seen"] = time.time()
         return True
 

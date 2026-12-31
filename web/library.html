@@ -1,28 +1,60 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PocketRemote library</title>
-<style>:root{color-scheme:light dark;--a:#0a7d68;--l:#8884}@media(prefers-color-scheme:dark){:root{--a:#6fe0c0}}
-body{font:16px system-ui;max-width:720px;margin:auto;padding:16px 16px 110px}a{color:var(--a)}
-input,button{font:inherit;padding:10px;border:1px solid var(--l);border-radius:8px;background:none;color:inherit}
-li{display:flex;border-bottom:1px solid var(--l)}ul{padding:0}li button{flex:1;display:flex;gap:12px;border:0;text-align:left;overflow-wrap:anywhere}
-svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--a);stroke-width:2}footer{position:fixed;inset:auto 0 0;padding:8px;background:Canvas;text-align:center}audio{width:100%;max-width:720px}</style>
-<h1>Library</h1><p><a href="/">Back to remote</a></p>
-<form id="login"><input id="pin" type="password" placeholder="PIN or 6-digit pairing code" required> <button>Sign in</button></form>
-<main id="main" hidden><button id="up">Up one folder</button> <input id="find" type="search" placeholder="Filter this folder"> <label>Upload <input id="file" type="file" multiple></label><ul id="list"></ul></main>
-<p id="msg" role="status"></p><footer><div id="now"></div><audio id="player" controls></audio></footer>
-<script>
-const $=id=>document.getElementById(id);let token='',dir='',items=[],queue=[],at=0;
-const icon={dir:'M3 6h6l2 2h10v11H3z',audio:'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0m11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0',file:'M6 3h8l4 4v14H6zM14 3v4h4'};
-const join=n=>dir?dir+'/'+n:n;
-async function api(url,opt={}){const r=await fetch(url,{...opt,headers:{'X-Session-Token':token,...opt.headers}});if(!r.ok)throw Error(await r.text());return r.json()}
-const run=f=>async e=>{e?.preventDefault();$('msg').textContent='';try{await f(e)}catch(x){$('msg').textContent=x.message}};
-const link=async p=>(await api('/api/library/ticket?path='+encodeURIComponent(p),{method:'POST'})).url;
-async function load(){items=(await api('/api/library?path='+encodeURIComponent(dir))).items;draw()}
-function draw(){const q=$('find').value.toLowerCase();$('list').replaceChildren(...items.filter(i=>i.name.toLowerCase().includes(q)).map(i=>{
-const li=document.createElement('li'),b=document.createElement('button');b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${icon[i.kind]}"/></svg><span></span>`;b.lastChild.textContent=i.name;
-b.onclick=run(async()=>{if(i.kind==='dir'){dir=join(i.name);$('find').value='';await load()}else if(i.kind==='audio'){queue=items.filter(x=>x.kind==='audio').map(x=>join(x.name));at=queue.indexOf(join(i.name));await play()}else location.href=await link(join(i.name))});li.append(b);return li}));
-if(!items.length)$('msg').textContent='This folder is empty. Upload a file to start.'}
-async function play(){$('now').textContent=queue[at].split('/').pop();$('player').src=await link(queue[at]);await $('player').play()}
-$('player').onended=run(async()=>{if(at+1<queue.length){at++;await play()}});
-$('login').onsubmit=run(async()=>{const v=$('pin').value,code=/^\d{6}$/.test(v);token=(await api(code?'/api/pair':'/api/login',{method:'POST',body:JSON.stringify({[code?'code':'pin']:v,device:'Library'})})).token;$('login').hidden=true;$('main').hidden=false;await load()});
-$('up').onclick=run(async()=>{dir=dir.split('/').slice(0,-1).join('/');await load()});$('find').oninput=draw;
-$('file').onchange=run(async()=>{for(const f of $('file').files){$('msg').textContent='Uploading '+f.name;await api('/api/library/file?path='+encodeURIComponent(join(f.name)),{method:'PUT',body:f})}$('file').value='';$('msg').textContent='Upload finished.';await load()});
-</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101116"><title>Library · PocketRemote</title>
+  <link rel="stylesheet" href="/library.css">
+</head>
+<body>
+  <svg class="icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-devices" viewBox="0 0 24 24"><rect x="2.5" y="4" width="14" height="11" rx="2"/><path d="M7 19h5m-2.5-4v4M17 8h4.5v12H17z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1.9-1.5 2.6-1.4-.6a8 8 0 0 1-1.8 1l-.2 1.5h-3l-.2-1.5a8 8 0 0 1-1.8-1l-1.4.6-1.5-2.6 1.1-.9a7 7 0 0 1 0-2l-1.1-.9 1.5-2.6 1.4.6a8 8 0 0 1 1.8-1l.2-1.5h3l.2 1.5a8 8 0 0 1 1.8 1l1.4-.6 1.5 2.6-1.1.9a7 7 0 0 1 0 2Z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5h7l2 2H21v10.5H3z"/></symbol>
+    <symbol id="i-audio" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0m11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.5-3"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12M3 5h.01M3 12h.01M3 19h.01"/></symbol>
+  </svg>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="PocketRemote home"><span class="brand-mark"><svg><use href="#i-devices"/></svg></span><span><strong>PocketRemote</strong><small>PRIVATE DEVICE LINK</small></span></a>
+      <nav class="topnav" aria-label="Main navigation"><a href="/">Remote</a><a class="active" href="/library">Library</a></nav>
+      <div class="topbar-right"><span class="status-pill"><i></i><span id="connectionState">Not connected</span></span><button class="icon-button" id="settingsOpen" aria-label="Library settings" title="Settings"><svg><use href="#i-settings"/></svg></button></div>
+    </header>
+
+    <main class="page">
+      <section class="page-intro"><div><p class="eyebrow">YOUR FILES, YOUR DEVICES</p><h1>Media library<span class="title-dot">.</span></h1><p class="intro-copy">Browse and stream media from the trusted folder shared by your PocketRemote host.</p></div><div class="intro-mark"><svg><use href="#i-folder"/></svg></div></section>
+
+      <section class="auth-panel surface" id="authPanel">
+        <div class="auth-icon"><svg><use href="#i-shield"/></svg></div><div class="auth-copy"><h2>Connect to your library</h2><p>Sign in with your host PIN or use a one-time six-digit pairing code.</p></div>
+        <form id="loginForm" class="auth-form"><label>Choose sign-in method</label><div class="auth-mode" role="group" aria-label="Sign-in method"><button type="button" data-auth-mode="pin" class="selected">Host PIN</button><button type="button" data-auth-mode="pair">Pairing code</button></div><label for="pin" id="credentialLabel">Host PIN</label><div class="input-action"><input id="pin" type="password" autocomplete="current-password" placeholder="Enter host PIN" required><button type="submit" class="primary-button">Connect</button></div><p id="authError" class="form-error" role="alert"></p></form>
+      </section>
+
+      <section id="libraryPanel" hidden>
+        <div class="library-toolbar surface"><div class="crumb-row"><button id="up" class="back-button" disabled><svg><use href="#i-back"/></svg><span>Back</span></button><div class="breadcrumbs" id="breadcrumbs" aria-label="Current folder"></div></div><div class="toolbar-actions"><label class="searchbox"><svg><use href="#i-search"/></svg><input id="find" type="search" placeholder="Search this folder" aria-label="Search this folder"></label><label class="primary-button upload-button"><svg><use href="#i-upload"/></svg><span>Add files</span><input id="file" type="file" multiple></label><button id="refresh" class="secondary-button"><svg><use href="#i-refresh"/></svg><span>Refresh</span></button></div></div>
+        <div class="library-overview"><div><h2 id="folderTitle">Shared folder</h2><p id="folderSub">Files in your selected host library</p></div><div class="view-switch" role="group" aria-label="View mode"><button data-view="grid" class="selected" aria-label="Grid view"><svg><use href="#i-grid"/></svg></button><button data-view="list" aria-label="List view"><svg><use href="#i-list"/></svg></button></div></div>
+        <div class="filter-row" role="group" aria-label="Filter media"><button class="filter-chip selected" data-filter="all">All files <span id="countAll">0</span></button><button class="filter-chip" data-filter="audio"><svg><use href="#i-audio"/></svg>Audio <span id="countAudio">0</span></button><button class="filter-chip" data-filter="video"><svg><use href="#i-video"/></svg>Video <span id="countVideo">0</span></button><button class="filter-chip" data-filter="image"><svg><use href="#i-image"/></svg>Images <span id="countImage">0</span></button><button class="filter-chip" data-filter="file"><svg><use href="#i-file"/></svg>Documents <span id="countFile">0</span></button></div>
+        <div id="fileGrid" class="file-grid" aria-live="polite"></div>
+        <div id="emptyState" class="empty-state" hidden><div class="empty-icon"><svg><use href="#i-folder"/></svg></div><h3 id="emptyTitle">Nothing here yet</h3><p id="emptyCopy">Upload files or open another folder.</p><label class="secondary-button">Choose files<input id="emptyFile" type="file" multiple></label></div>
+        <div id="statusMessage" class="status-message" role="status"></div>
+      </section>
+    </main>
+
+    <aside class="player-dock" id="playerDock" hidden><div class="now-playing"><div class="player-art"><svg><use href="#i-audio"/></svg></div><div class="now-meta"><strong id="nowTitle">Nothing playing</strong><small id="nowSubtitle">Choose audio from your library</small></div></div><div class="player-controls"><audio id="player" controls preload="metadata"></audio><div class="player-buttons"><button id="previousTrack" class="icon-button" aria-label="Previous track">|◀</button><button id="nextTrack" class="icon-button" aria-label="Next track">▶|</button></div></div><button id="playerClose" class="icon-button" aria-label="Close player"><svg><use href="#i-close"/></svg></button></aside>
+
+    <footer class="footer"><span>POCKETREMOTE <span class="footer-sep">/</span> LIBRARY</span><span><svg><use href="#i-shield"/></svg> Host-scoped access · Session protected</span></footer>
+  </div>
+
+  <dialog id="settingsDialog" class="settings-dialog"><form method="dialog" class="dialog-head"><div><p class="eyebrow">PREFERENCES</p><h2>Library settings</h2></div><button class="icon-button" aria-label="Close settings"><svg><use href="#i-close"/></svg></button></form><div class="settings-content"><section><h3>Playback</h3><label class="setting-row"><span><strong>Autoplay next track</strong><small>Continue through audio files in the current folder.</small></span><input id="autoplaySetting" type="checkbox" checked></label></section><section><h3>Library</h3><label class="setting-row"><span><strong>Default view</strong><small>Choose how files appear when you open the library.</small></span><select id="viewSetting"><option value="grid">Grid</option><option value="list">List</option></select></label><label class="setting-row"><span><strong>Show file sizes</strong><small>Display file size beside supported items.</small></span><input id="sizeSetting" type="checkbox" checked></label></section><section><h3>Session</h3><p class="settings-note">The library only exposes the host's configured shared folder. It does not grant access to arbitrary host paths.</p><button id="disconnect" type="button" class="danger-button">Disconnect library session</button></section></div></dialog>
+  <script type="module" src="/library.js"></script>
+</body></html>
