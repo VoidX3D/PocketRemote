@@ -229,7 +229,6 @@ internal fun WebViewScreen(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            databaseEnabled = true
                             loadsImagesAutomatically = true
                             loadWithOverviewMode = true
                             useWideViewPort = true

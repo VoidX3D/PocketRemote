@@ -37,7 +37,7 @@
 
       <section class="auth-panel surface" id="authPanel">
         <div class="auth-icon"><svg><use href="#i-shield"/></svg></div><div class="auth-copy"><h2>Connect to your library</h2><p>Sign in with your host PIN or use a one-time six-digit pairing code.</p></div>
-        <form id="loginForm" class="auth-form"><label>Choose sign-in method</label><div class="auth-mode" role="group" aria-label="Sign-in method"><button type="button" data-auth-mode="pin" class="selected">Host PIN</button><button type="button" data-auth-mode="pair">Pairing code</button></div><label for="pin" id="credentialLabel">Host PIN</label><div class="input-action"><input id="pin" type="password" autocomplete="current-password" placeholder="Enter host PIN" required><button type="submit" class="primary-button">Connect</button></div><p id="authError" class="form-error" role="alert"></p></form>
+        <form id="loginForm" class="auth-form"><label>Choose sign-in method</label><div class="auth-mode" role="group" aria-label="Sign-in method"><button type="button" data-auth-mode="pin" class="selected">Host PIN</button><button type="button" data-auth-mode="pair">Pairing code</button></div><label for="pin" id="credentialLabel">Host PIN</label><div class="input-action"><input id="pin" type="password" autocomplete="current-password" placeholder="Enter host PIN" required aria-describedby="credentialHint"><button type="submit" class="primary-button">Connect</button></div><p id="credentialHint" class="field-hint">Use the host PIN configured on your device. A 12+ character PIN is recommended.</p><p id="authError" class="form-error" role="alert"></p></form>
       </section>
 
       <section id="libraryPanel" hidden>

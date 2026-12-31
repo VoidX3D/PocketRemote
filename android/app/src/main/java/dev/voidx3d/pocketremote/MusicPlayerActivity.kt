@@ -42,7 +42,7 @@ import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
@@ -510,7 +510,7 @@ private fun MusicPlayerScreen(initialUri: Uri?, initialName: String?, onBack: ()
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(Icons.Outlined.QueueMusic, null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.AutoMirrored.Outlined.QueueMusic, null, tint = MaterialTheme.colorScheme.primary)
                             Text(
                                 stringResource(R.string.player_track_count, tracks.size),
                                 style = MaterialTheme.typography.titleMedium,
@@ -545,7 +545,7 @@ private fun MusicPlayerScreen(initialUri: Uri?, initialName: String?, onBack: ()
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     BrandIconTile(
-                                        if (selected) Icons.Outlined.MusicNote else Icons.Outlined.QueueMusic,
+                                        if (selected) Icons.Outlined.MusicNote else Icons.AutoMirrored.Outlined.QueueMusic,
                                         container = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         content = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         size = 38.dp,
@@ -636,7 +636,7 @@ private fun formatPlayerTime(millis: Long): String {
     val seconds = TimeUnit.MILLISECONDS.toSeconds(safe) % 60
     if (minutes >= 60) {
         val hours = minutes / 60
-        return String(Locale.US).format(Locale.US, "%d:%02d:%02d", hours, minutes % 60, seconds)
+        return String.format(Locale.US, "%d:%02d:%02d", hours, minutes % 60, seconds)
     }
-    return String(Locale.US).format(Locale.US, "%d:%02d", minutes, seconds)
+    return String.format(Locale.US, "%d:%02d", minutes, seconds)
 }

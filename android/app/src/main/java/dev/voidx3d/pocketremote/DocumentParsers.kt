@@ -244,7 +244,8 @@ internal object DocumentParsers {
             .toSortedMap(compareBy { Regex("sheet(\\d+)").find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0 })
         if (sheets.isEmpty()) return ParsedDocument.Unsupported("No worksheets were found in this workbook.")
         val sections = mutableListOf<DocSection>()
-        sheets.forEachIndexed { sheetIndex, (_, bytes) ->
+        var sheetIndex = 0
+        for ((_, bytes) in sheets) {
             val xml = bytes.toString(Charsets.UTF_8)
             val rowRegex = Regex("<row[^>]*>(.*?)</row>", RegexOption.DOT_MATCHES_ALL)
             val cellRegex = Regex("<c([^>]*)>(.*?)</c>", RegexOption.DOT_MATCHES_ALL)
@@ -266,6 +267,7 @@ internal object DocumentParsers {
                 val title = "Sheet ${sheetIndex + 1}" + if (rows.size > 30) " · ${chunkIndex + 1}" else ""
                 sections += DocSection(title, chunk)
             }
+            sheetIndex++
         }
         if (sections.isEmpty()) return ParsedDocument.Unsupported("The workbook has no visible rows.")
         return ParsedDocument.Paged(PagedKind.DOCUMENT, sections)

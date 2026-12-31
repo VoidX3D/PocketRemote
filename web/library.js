@@ -2,6 +2,7 @@ import { $, icon, setStatus, formatBytes, escapeHtml, humanKind } from './librar
 
 const storedPreferences = (() => { try { return JSON.parse(localStorage.getItem('pocketremote-library-preferences') || '{}'); } catch { return {}; } })();
 const state = { token:'', path:[], items:[], filter:'all', view:storedPreferences.view === 'list' ? 'list' : 'grid', queue:[], queueIndex:0, autoplay:storedPreferences.autoplay !== false, showSizes:storedPreferences.showSizes !== false, authMode:'pin' };
+let hostHealth = { checked:false, online:false, version:'' };
 function savePreferences() {
   try { localStorage.setItem('pocketremote-library-preferences', JSON.stringify({view:state.view,autoplay:state.autoplay,showSizes:state.showSizes})); } catch { /* Private browsing may disable local preference storage. */ }
 }
@@ -22,13 +23,99 @@ async function api(url, options = {}) {
   if (options.body && typeof options.body === 'object' && !(options.body instanceof Blob)) {
     headers.set('Content-Type','application/json'); options.body = JSON.stringify(options.body);
   }
-  const response = await fetch(url, {...options, headers});
-  if (!response.ok) throw new Error((await response.text()).slice(0,220) || `Request failed (${response.status})`);
+  let response;
+  try {
+    response = await fetch(url, {...options, headers});
+  } catch {
+    throw new Error(`Cannot reach ${location.host}. Check that PocketRemote is running, the port is correct, and this device is on the same network.`);
+  }
+  if (!response.ok) {
+    const raw = await response.text().catch(() => '');
+    const detail = raw.slice(0,220) || `Request failed (${response.status})`;
+    if (response.status === 429) throw new Error('Too many attempts. Wait a minute and try again.');
+    const isSignIn = url.startsWith('/api/login') || url.startsWith('/api/pair');
+    if (response.status === 401 && state.token && !isSignIn && !/administrator|permission/i.test(raw)) {
+      expireSession('Session expired. Sign in again.');
+      throw new Error('Session expired. Sign in again.');
+    }
+    throw new Error(detail);
+  }
   const type = response.headers.get('content-type') || '';
   return type.includes('application/json') ? response.json() : response;
 }
 async function fileTicket(path) { return (await api(`/api/library/ticket?path=${encodeURIComponent(path)}`, {method:'POST'})).url; }
-function setConnected(connected) { const pill = document.querySelector('.status-pill'); pill.classList.toggle('online', connected); $('connectionState').textContent = connected ? 'Library connected' : 'Not connected'; }
+function updateConnectionUi() {
+  const pill = document.querySelector('.status-pill');
+  const label = $('connectionState');
+  pill.classList.remove('online', 'connecting');
+  if (state.token) {
+    pill.classList.add('online');
+    label.textContent = 'Library connected';
+    pill.title = `Connected to ${location.host}`;
+  } else if (!hostHealth.checked) {
+    pill.classList.add('connecting');
+    label.textContent = 'Checking host…';
+    pill.title = `Checking ${location.host}`;
+  } else if (hostHealth.online) {
+    pill.classList.add('online');
+    label.textContent = hostHealth.version ? `Host online · v${hostHealth.version}` : 'Host online';
+    pill.title = `Host reachable at ${location.host}`;
+  } else {
+    label.textContent = 'Host unreachable';
+    pill.title = `Cannot reach PocketRemote at ${location.host}`;
+  }
+}
+function setConnected(connected) {
+  if (!connected) state.token = '';
+  updateConnectionUi();
+}
+async function refreshHostHealth() {
+  try {
+    const response = await fetch('/api/health', { cache:'no-store' });
+    if (!response.ok) throw new Error(String(response.status));
+    const data = await response.json();
+    hostHealth = { checked:true, online:true, version:data.version || '' };
+  } catch {
+    hostHealth = { checked:true, online:false, version:'' };
+  }
+  updateConnectionUi();
+}
+function updateCredentialHint() {
+  const hint = $('credentialHint');
+  if (!hint) return;
+  if (state.authMode === 'pair') {
+    hint.textContent = 'Enter the 6-digit code shown on the host. Pairing codes expire after 120 seconds.';
+    hint.classList.remove('warning');
+    return;
+  }
+  const length = $('pin').value.length;
+  if (length === 0) {
+    hint.textContent = 'Use the host PIN configured on your device. A 12+ character PIN is recommended.';
+    hint.classList.remove('warning');
+  } else if (length < 12) {
+    hint.textContent = `${length} character${length === 1 ? '' : 's'} entered — any valid host PIN works, but 12+ characters is recommended.`;
+    hint.classList.add('warning');
+  } else {
+    hint.textContent = `${length} characters · PIN length looks good.`;
+    hint.classList.remove('warning');
+  }
+}
+function expireSession(message) {
+  state.token = '';
+  state.path = [];
+  state.items = [];
+  $('libraryPanel').hidden = true;
+  $('authPanel').hidden = false;
+  $('pin').value = '';
+  $('playerDock').hidden = true;
+  $('player').pause();
+  $('player').removeAttribute('src');
+  $('authError').textContent = message;
+  setStatus(message, 'error');
+  updateCredentialHint();
+  updateConnectionUi();
+  refreshHostHealth();
+}
 function renderBreadcrumbs() {
   const node = $('breadcrumbs'); node.replaceChildren();
   const root = document.createElement('button'); root.textContent = 'Shared library'; root.disabled = state.path.length === 0; root.addEventListener('click', () => navigate([])); node.append(root);
@@ -119,21 +206,32 @@ function showPreview(type,name,url) {
 }
 async function playTrack(index) {
   if (index < 0 || index >= state.queue.length) return;
-  state.queueIndex = index; const path = state.queue[index], name = path.split('/').at(-1); const url = await fileTicket(path);
-  $('player').src = url; $('nowTitle').textContent = name; $('nowSubtitle').textContent = `Track ${index + 1} of ${state.queue.length}`; $('playerDock').hidden = false;
-  try { await $('player').play(); } catch { setStatus('Track ready. Press play in the player controls.'); }
+  try {
+    state.queueIndex = index; const path = state.queue[index], name = path.split('/').at(-1); const url = await fileTicket(path);
+    $('player').src = url; $('nowTitle').textContent = name; $('nowSubtitle').textContent = `Track ${index + 1} of ${state.queue.length}`; $('playerDock').hidden = false;
+    try { await $('player').play(); } catch { setStatus('Track ready. Press play in the player controls.'); }
+  } catch (error) { setStatus(error.message, 'error'); }
 }
-function disconnect() { state.token = ''; state.path = []; state.items = []; $('libraryPanel').hidden = true; $('authPanel').hidden = false; $('pin').value = ''; $('playerDock').hidden = true; $('player').pause(); $('player').removeAttribute('src'); setConnected(false); setStatus('Session disconnected.'); }
+function disconnect() { state.token = ''; state.path = []; state.items = []; $('libraryPanel').hidden = true; $('authPanel').hidden = false; $('pin').value = ''; $('authError').textContent = ''; $('playerDock').hidden = true; $('player').pause(); $('player').removeAttribute('src'); setConnected(false); updateCredentialHint(); refreshHostHealth(); setStatus('Session disconnected.'); }
 async function signIn(event) {
-  event.preventDefault(); $('authError').textContent = ''; const value = $('pin').value.trim(); const isCode = state.authMode === 'pair'; const button = $('loginForm button[type=submit]'); button.disabled = true; button.textContent = 'Connecting…';
+  event.preventDefault(); $('authError').textContent = ''; const value = $('pin').value.trim(); const isCode = state.authMode === 'pair'; const button = $('loginForm button[type=submit]'); const originalLabel = button.textContent;
+  if (isCode && !/^\d{6}$/.test(value)) { $('authError').textContent = 'Enter the 6-digit pairing code shown on the host.'; return; }
+  if (!isCode && !value) { $('authError').textContent = 'Enter the host PIN to continue.'; return; }
+  button.disabled = true; button.textContent = 'Connecting…';
   try {
     const result = await api(isCode ? '/api/pair' : '/api/login', {method:'POST',body:{[isCode ? 'code' : 'pin']:value,device:'PocketRemote Library'}});
-    state.token = result.token; $('authPanel').hidden = true; $('libraryPanel').hidden = false; setConnected(true); await load();
-  } catch (error) { $('authError').textContent = error.message; state.token = ''; setConnected(false); }
-  finally { button.disabled = false; button.textContent = 'Connect'; }
+    state.token = result.token;
+    await load();
+    $('authPanel').hidden = true; $('libraryPanel').hidden = false; $('pin').value = ''; setConnected(true);
+  } catch (error) {
+    $('authError').textContent = error.message;
+    if (state.token) { expireSession(error.message); } else { setConnected(false); }
+  }
+  finally { button.disabled = false; button.textContent = originalLabel; }
 }
 $('loginForm').addEventListener('submit',signIn);
-document.querySelectorAll('[data-auth-mode]').forEach(button => button.addEventListener('click',() => { state.authMode = button.dataset.authMode; document.querySelectorAll('[data-auth-mode]').forEach(x => x.classList.toggle('selected',x === button)); $('credentialLabel').textContent = state.authMode === 'pair' ? 'One-time pairing code' : 'Host PIN'; $('pin').type = state.authMode === 'pair' ? 'text' : 'password'; $('pin').inputMode = state.authMode === 'pair' ? 'numeric' : 'text'; $('pin').autocomplete = state.authMode === 'pair' ? 'one-time-code' : 'current-password'; $('pin').placeholder = state.authMode === 'pair' ? 'Enter 6-digit code' : 'Enter host PIN'; $('pin').maxLength = state.authMode === 'pair' ? 6 : 128; }));
+document.querySelectorAll('[data-auth-mode]').forEach(button => button.addEventListener('click', () => { state.authMode = button.dataset.authMode; $('authError').textContent = ''; document.querySelectorAll('[data-auth-mode]').forEach(x => x.classList.toggle('selected',x === button)); $('credentialLabel').textContent = state.authMode === 'pair' ? 'One-time pairing code' : 'Host PIN'; $('pin').type = state.authMode === 'pair' ? 'text' : 'password'; $('pin').inputMode = state.authMode === 'pair' ? 'numeric' : 'text'; $('pin').autocomplete = state.authMode === 'pair' ? 'one-time-code' : 'current-password'; $('pin').placeholder = state.authMode === 'pair' ? 'Enter 6-digit code' : 'Enter host PIN'; $('pin').maxLength = state.authMode === 'pair' ? 6 : 128; $('pin').value = ''; updateCredentialHint(); $('pin').focus(); }));
+$('pin').addEventListener('input', () => { if (state.authMode === 'pair') $('pin').value = $('pin').value.replace(/\D/g, '').slice(0,6); updateCredentialHint(); });
 $('find').addEventListener('input',renderItems);
 $('up').addEventListener('click',() => navigate(state.path.slice(0,-1)));
 $('refresh').addEventListener('click',() => load().catch(e => setStatus(e.message,'error')));
@@ -163,3 +261,9 @@ $('player').addEventListener('ended',async() => { if (state.autoplay && state.qu
 $('nextTrack').addEventListener('click',() => playTrack(state.queueIndex+1));
 $('previousTrack').addEventListener('click',() => playTrack(Math.max(0,state.queueIndex-1)));
 $('playerClose').addEventListener('click',() => { $('player').pause(); $('playerDock').hidden = true; });
+updateCredentialHint();
+updateConnectionUi();
+refreshHostHealth();
+setInterval(refreshHostHealth, 30000);
+window.addEventListener('online', () => { refreshHostHealth(); });
+window.addEventListener('offline', () => { updateConnectionUi(); });
