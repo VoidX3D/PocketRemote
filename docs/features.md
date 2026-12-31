@@ -10,15 +10,15 @@
 | Desktop screen streaming | Implemented, environment-dependent | Intended for an interactive Linux X11 session |
 | Pointer/keyboard input | Implemented, environment-dependent | Operates with the desktop user's privileges |
 | Persistent device registry | Not implemented | Pairing/session records are currently in memory |
-| Native Android | Early wrapper | Android project opens the web client; not a full native engine |
+| Native Android | Companion | Host profiles, WebView dashboard, native permission-scoped local media browser |
 | Webcam/microphone relay | Not implemented | Requires consent-first WebRTC design |
-| File transfer/storage browser | Not implemented | No filesystem API is exposed |
+| File transfer/storage browser | Implemented, scoped | One shared folder (`POCKETREMOTE_SHARE`) with bounded atomic uploads, folder creation, rename, non-recursive delete, and five-minute ticketed downloads |
 | Terminal/shell execution | Intentionally absent | No arbitrary command endpoint |
 | Docker packaging | Optional starter | Host display access needs deliberate configuration; see Docker guide |
 | VM/container lifecycle management | Not implemented | Documentation gives safe external deployment patterns, not a remote hypervisor API |
 | Server dashboard/monitoring | Basic health + authenticated network diagnostics | Read-only DNS/Tailscale/tool summary; no config mutation |
 | Access audit | Implemented | Local JSONL events for login, pairing, revocation, and WebSocket sessions; no media/input payloads |
-| Auto-configuration | Starter scripts | Bootstrap creates venv and random PIN; doctor is read-only |
+| Auto-configuration | Implemented | Bootstrap builds Rust release and random PIN; doctor is read-only |
 | Camera/microphone | Not implemented | Future consent-first, visible, encrypted media only |
 | Browser history | Not available | Browser sandbox prevents general history access; not collected |
 

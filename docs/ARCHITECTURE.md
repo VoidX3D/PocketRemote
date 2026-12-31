@@ -2,11 +2,11 @@
 
 ## Current application
 
-- **Web client (`web/`)**: responsive browser/PWA UI, remote input, stream display, reconnect logic, pairing flow, settings and diagnostics.
-- **Python service (`pocketremote/`)**: aiohttp HTTP/WebSocket server, PIN/session validation, rate limiting, pairing/session state, and message dispatch.
-- **Desktop adapter (`pocketremote/desktop.py`)**: captures the active desktop and sends mouse/keyboard events through local libraries. It depends on the host's graphical session and input permissions.
-- **Android shell (`android/`)**: a starter native Android project wrapping the web client; it is not a separate native remote-control protocol implementation.
-- **systemd user service (`systemd/`)**: optional, user-managed background process template.
+- **Web client (`web/`)**: responsive browser/PWA UI, remote input, stream display, reconnect logic, pairing flow, settings and diagnostics; the library is split into `library.html`, `library.css`, `library-ui.js`, and `library.js`.
+- **Rust service (`rust/`)**: primary axum HTTP/WebSocket server with embedded web assets, authentication, library routes, audit, network diagnostics, persistent preferences, and X11 capture/input modules (`src/desktop.rs`, `src/auth.rs`, `src/library.rs`, `src/config.rs`, `src/prefs.rs`, `src/audit.rs`, `src/network.rs`).
+- **Python reference (`pocketremote/`)**: aiohttp implementation retained as a parity oracle and test suite.
+- **Android companion (`android/`)**: native Compose host-profile shell with WebView dashboard, permission guidance, and `LocalMediaActivity`/`MediaLibraryDb` for permission-scoped on-device media.
+- **systemd user service (`systemd/`)**: optional, user-managed background process template running the Rust release binary.
 
 ## Data path
 

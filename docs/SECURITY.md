@@ -23,7 +23,7 @@ PocketRemote can control the logged-in desktop session. A remote controller can 
 5. Use a long unique secret in `.env`; do not commit `.env`, pairing codes, tokens, or logs containing sensitive data.
 6. Run as a non-root user. Do not grant `sudo`, unrestricted filesystem access, or Docker socket access to the remote-control process.
 7. Review every Compose file before running it. A container with `privileged: true`, host root mounts, host PID namespace, or Docker socket access can defeat container isolation.
-8. Keep the OS, Python dependencies, Docker, and Android build tools updated.
+8. Keep the OS, Rust toolchain/dependencies, Docker, and Android build tools updated.
 9. Revoke devices you no longer own/control and stop the service when not needed.
 
 ## Threat model

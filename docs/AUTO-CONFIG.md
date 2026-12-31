@@ -4,16 +4,15 @@
 
 ```bash
 bash scripts/bootstrap.sh
-source .venv/bin/activate
-python scripts/doctor.py
-python -m pocketremote
+python3 scripts/doctor.py
+./rust/target/release/pocketremote
 ```
 
-The bootstrap script creates `.venv`, installs the Python dependencies, and generates a random PIN only if `.env` does not already exist. Existing configuration is never overwritten. Review `.env` before enabling LAN access.
+The bootstrap script builds the Rust release server and generates a random PIN only if `.env` does not already exist. Existing configuration is never overwritten. Review `.env` before enabling LAN access.
 
 ## Read-only diagnostics
 
-`python scripts/doctor.py` checks Python version, importable dependencies, availability of optional tools (`tailscale`, `docker`, `systemctl`, `ip`), a best-effort LAN address, and whether a sufficiently long PIN is present in the process environment. It makes no system changes.
+`python3 scripts/doctor.py` checks the Rust toolchain and release binary, `.env`/PIN, optional tools (`tailscale`, `docker`, `systemctl`, `ip`, `cargo`), a best-effort LAN address, and whether an X11 `DISPLAY` is set. It makes no system changes.
 
 ## Admin API
 

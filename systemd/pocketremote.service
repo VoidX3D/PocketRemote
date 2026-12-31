@@ -6,10 +6,10 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=%h/PocketRemote
-ExecStart=%h/PocketRemote/.venv/bin/python -m pocketremote
+ExecStart=%h/PocketRemote/rust/target/release/pocketremote
 Restart=on-failure
 RestartSec=3
-Environment=PYTHONUNBUFFERED=1
+Environment=RUST_BACKTRACE=1
 
 [Install]
 WantedBy=default.target

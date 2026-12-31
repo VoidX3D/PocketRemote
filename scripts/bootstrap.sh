@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "Python 3 is required. Install it using your operating system's package manager." >&2
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "Rust/Cargo is required. Install the stable toolchain from https://rustup.rs and re-run." >&2
   exit 1
 fi
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Python 3 is required to generate the initial PIN." >&2
+  exit 1
+fi
+cargo build --release --manifest-path rust/Cargo.toml
 if [[ ! -f .env ]]; then
   cp .env.example .env
-  python - <<'PY'
+  python3 - <<'PY'
 from pathlib import Path
 import secrets
 p = Path('.env')
@@ -24,5 +25,5 @@ PY
 else
   echo "Existing .env preserved; no settings overwritten."
 fi
-printf '\nSetup complete. Run: source .venv/bin/activate && python -m pocketremote\n'
-printf 'Read-only diagnostics: python scripts/doctor.py\n'
+printf '\nSetup complete. Run: ./rust/target/release/pocketremote\n'
+printf 'Read-only diagnostics: python3 scripts/doctor.py\n'

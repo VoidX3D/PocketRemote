@@ -370,7 +370,9 @@ async def on_cleanup(app: web.Application) -> None:
 def create_app(settings: Settings) -> web.Application:
     try:
         upload_limit = (
-            max(1, int(os.getenv("POCKETREMOTE_MAX_UPLOAD_MB", "2048"))) * 1024 * 1024
+            max(1, min(10240, int(os.getenv("POCKETREMOTE_MAX_UPLOAD_MB", "2048"))))
+            * 1024
+            * 1024
         )
     except ValueError:
         upload_limit = 2048 * 1024 * 1024

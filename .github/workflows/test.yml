@@ -11,6 +11,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install --upgrade pip pytest
-      - run: python -m pytest -q
-      - run: python -m compileall -q pocketremote tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e . pytest
+      - run: ./scripts/verify.sh

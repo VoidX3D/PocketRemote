@@ -17,6 +17,14 @@
 - Back up server data and Docker named volumes before upgrading workloads.
 - Keep a recovery route that does not depend on PocketRemote (local keyboard/display or SSH over a private network).
 
+## Verification before deployment
+
+```bash
+bash scripts/verify.sh
+```
+
+This runs the Python reference tests and bytecode compilation, CLI smoke checks, JavaScript syntax checks, and Rust unit tests when Node and Cargo are available. The Rust release build and Android assembly are separate checks in CI.
+
 ## Stop and disable
 
 Foreground process: press `Ctrl+C` in its terminal.

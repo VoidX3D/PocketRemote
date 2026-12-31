@@ -71,6 +71,17 @@ function makeCard(item) {
     if (kind === 'image') { const preview = document.createElement('button'); preview.textContent = 'Preview'; preview.addEventListener('click', () => openItem(item,path)); actions.append(preview); }
     const download = document.createElement('button'); download.textContent = 'Download'; download.addEventListener('click', async () => { try { location.href = await fileTicket(path); } catch (error) { setStatus(error.message,'error'); } }); actions.append(download);
   }
+  const rename = document.createElement('button'); rename.textContent = 'Rename'; rename.addEventListener('click', async () => {
+    const nextName = prompt('Enter the new name:', item.name); if (!nextName || nextName === item.name) return;
+    try { await api('/api/library/rename', {method:'POST', body:{source:path, destination:joinPath(currentPath(),nextName)}}); setStatus('Item renamed.'); await load(); }
+    catch (error) { setStatus(error.message,'error'); }
+  }); actions.append(rename);
+  const remove = document.createElement('button'); remove.textContent = 'Delete'; remove.addEventListener('click', async () => {
+    if (item.kind === 'dir') { setStatus('Folders cannot be deleted recursively. Open the folder and remove its files first.','error'); return; }
+    if (!confirm(`Delete “${item.name}” from the shared library? This cannot be undone.`)) return;
+    try { await api(`/api/library/file?path=${encodeURIComponent(path)}`, {method:'DELETE'}); setStatus('File deleted.'); await load(); }
+    catch (error) { setStatus(error.message,'error'); }
+  }); actions.append(remove);
   card.append(main,meta,actions); return card;
 }
 function renderItems() {
@@ -127,6 +138,7 @@ $('find').addEventListener('input',renderItems);
 $('up').addEventListener('click',() => navigate(state.path.slice(0,-1)));
 $('refresh').addEventListener('click',() => load().catch(e => setStatus(e.message,'error')));
 $('file').addEventListener('change', uploadFiles); $('emptyFile').addEventListener('change', uploadFiles);
+$('newFolder').addEventListener('click', async () => { const name = prompt('New folder name:'); if (!name || !name.trim()) return; try { await api('/api/library/folder', {method:'POST', body:{path:joinPath(currentPath(),name.trim())}}); setStatus('Folder created.'); await load(); } catch (error) { setStatus(error.message,'error'); } });
 async function uploadFiles(event) {
   const input = event.currentTarget, files = [...(input.files || [])]; if (!files.length) return;
   try {

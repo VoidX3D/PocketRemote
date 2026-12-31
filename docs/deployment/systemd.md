@@ -1,6 +1,6 @@
 # Ubuntu systemd user service
 
-A user service is suitable when PocketRemote should restart after a crash but should still run under the desktop user's permissions. Ensure the service file's working directory and executable path match your checkout and virtual environment.
+A user service is suitable when PocketRemote should restart after a crash but should still run under the desktop user's permissions. Ensure the service file's working directory and executable path match your checkout and that you have built the Rust release binary with `bash scripts/bootstrap.sh`.
 
 ```bash
 mkdir -p ~/.config/systemd/user

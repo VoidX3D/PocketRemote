@@ -489,51 +489,58 @@ async fn library_list(
 ) -> R<Json<Value>> {
     session(&app, &headers)?;
     let folder = library::safe_path(&app.root, &at.path)
-        .ok_or((StatusCode::FORBIDDEN, "Path is outside the shared folder."))?;
+        .ok_or((StatusCode::FORBIDDEN, "Hidden paths, traversal and symbolic links are not allowed."))?;
     if !folder.is_dir() {
         return Err((
             StatusCode::NOT_FOUND,
-            "Folder not found. Set POCKETREMOTE_SHARE to an existing folder.",
+            "Folder not found. Check POCKETREMOTE_SHARE.",
         ));
     }
     let mut dir = tokio::fs::read_dir(&folder)
         .await
-        .map_err(|_| (StatusCode::NOT_FOUND, "Folder not found."))?;
+        .map_err(|_| (StatusCode::FORBIDDEN, "Cannot read this folder."))?;
     let mut items = Vec::new();
     while let Some(entry) = dir
         .next_entry()
         .await
-        .map_err(|_| (StatusCode::NOT_FOUND, "Folder not found."))?
+        .map_err(|_| (StatusCode::FORBIDDEN, "Cannot read this folder."))?
     {
         let name = entry.file_name().to_string_lossy().into_owned();
         let rel = if at.path.is_empty() {
             name.clone()
         } else {
-            format!("{}/{}", at.path, name)
+            format!("{}/{}", at.path.trim_end_matches('/'), name)
         };
         let Some(path) = library::safe_path(&app.root, &rel) else {
             continue;
         };
-        let Ok(meta) = tokio::fs::metadata(&path).await else {
+        let Ok(meta) = tokio::fs::symlink_metadata(&path).await else {
             continue;
         };
+        if !(meta.is_dir() || meta.is_file()) {
+            continue;
+        }
         let ext = FsPath::new(&name)
             .extension()
             .map(|ext| ext.to_string_lossy().to_lowercase())
             .unwrap_or_default();
-        let kind = if meta.is_dir() {
-            "dir"
-        } else {
-            media_kind(&ext)
-        };
-        items.push(json!({ "name": name, "kind": kind, "size": meta.len() }));
+        let kind = if meta.is_dir() { "dir" } else { media_kind(&ext) };
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let size = if meta.is_dir() { 0 } else { meta.len() };
+        items.push(json!({ "name": name, "kind": kind, "size": size, "modified": modified }));
     }
     items.sort_by(|a, b| {
         let a_name = a["name"].as_str().unwrap_or("").to_lowercase();
         let b_name = b["name"].as_str().unwrap_or("").to_lowercase();
         (a["kind"] != "dir", a_name).cmp(&(b["kind"] != "dir", b_name))
     });
-    Ok(Json(json!({ "items": items })))
+    let count = items.len();
+    Ok(Json(json!({ "path": at.path, "items": items, "count": count })))
 }
 
 async fn library_ticket(
@@ -548,8 +555,8 @@ async fn library_ticket(
     let key = auth::token();
     let mut tickets = app.tickets.lock().unwrap();
     tickets.retain(|_, ticket| ticket.1 > Instant::now());
-    tickets.insert(key.clone(), (path, Instant::now() + Duration::from_secs(3600)));
-    Ok(Json(json!({ "url": format!("/media/{key}") })))
+    tickets.insert(key.clone(), (path, Instant::now() + Duration::from_secs(300)));
+    Ok(Json(json!({ "url": format!("/media/{key}"), "expires_in": 300 })))
 }
 
 async fn media(
@@ -557,19 +564,22 @@ async fn media(
     Param(key): Param<String>,
     req: Request,
 ) -> R<Response> {
-    let path = app
-        .tickets
-        .lock()
-        .unwrap()
-        .get(&key)
-        .filter(|ticket| ticket.1 > Instant::now())
-        .map(|ticket| ticket.0.clone())
-        .ok_or((StatusCode::NOT_FOUND, "Link expired."))?;
+    let path = {
+        let mut tickets = app.tickets.lock().unwrap();
+        let ticket = tickets.get(&key).cloned();
+        match ticket {
+            Some((path, expires)) if expires > Instant::now() && path.is_file() => path,
+            _ => {
+                tickets.remove(&key);
+                return Err((StatusCode::NOT_FOUND, "Media link expired or file is unavailable."));
+            }
+        }
+    };
     // ServeFile handles Range requests, so seeking works.
     let mut res = tower_http::services::ServeFile::new(&path)
         .oneshot(req)
         .await
-        .map_err(|_| (StatusCode::NOT_FOUND, "Link expired."))?
+        .map_err(|_| (StatusCode::NOT_FOUND, "Media link expired or file is unavailable."))?
         .into_response();
     let ext = path
         .extension()
@@ -585,6 +595,10 @@ async fn media(
         headers.insert(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
+        );
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, no-store"),
         );
         let name = path
             .file_name()
@@ -611,21 +625,33 @@ impl Drop for PartialUpload {
     }
 }
 
+fn write_session(app: &App, headers: &HeaderMap) -> R<Session> {
+    let session = session(app, headers)?;
+    if !session.can_control() {
+        return Err((StatusCode::FORBIDDEN, "This device is view-only."));
+    }
+    Ok(session)
+}
+
+fn parse_json_body(body: &str) -> R<Value> {
+    serde_json::from_str(body).map_err(|_| (StatusCode::BAD_REQUEST, "Expected JSON."))
+}
+
 async fn library_upload(
     State(app): S,
     headers: HeaderMap,
     Query(at): Query<At>,
     body: Body,
-) -> R<Json<Value>> {
-    let session = session(&app, &headers)?;
-    if !session.can_control() {
-        return Err((StatusCode::FORBIDDEN, "This device is view-only."));
-    }
+) -> R<(StatusCode, Json<Value>)> {
+    write_session(&app, &headers)?;
     let target = library::safe_path(&app.root, &at.path)
-        .ok_or((StatusCode::FORBIDDEN, "Path is outside the shared folder."))?;
+        .ok_or((StatusCode::FORBIDDEN, "Hidden paths, traversal and symbolic links are not allowed."))?;
+    if target == app.root || target.file_name().is_none() {
+        return Err((StatusCode::BAD_REQUEST, "A filename is required."));
+    }
     let conflict = (
         StatusCode::CONFLICT,
-        "That file already exists or the folder is missing.",
+        "File already exists or destination folder is missing.",
     );
     if tokio::fs::symlink_metadata(&target).await.is_ok() {
         return Err(conflict);
@@ -634,7 +660,7 @@ async fn library_upload(
     if !tokio::fs::metadata(parent).await.map(|m| m.is_dir()).unwrap_or(false) {
         return Err(conflict);
     }
-    let part_path = parent.join(format!(".upload-{}", &auth::token()[..16]));
+    let part_path = parent.join(format!(".pocketremote-upload-{}.part", &auth::token()[..24]));
     let mut file = tokio::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -653,6 +679,7 @@ async fn library_upload(
         file.write_all(&chunk).await.map_err(|_| failed)?;
     }
     file.flush().await.map_err(|_| failed)?;
+    file.sync_all().await.map_err(|_| failed)?;
     drop(file);
     match tokio::fs::hard_link(&part_path, &target).await {
         Ok(()) => {
@@ -662,7 +689,110 @@ async fn library_upload(
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Err(conflict),
         Err(_) => return Err(failed),
     }
+    let name = target
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "ok": true, "name": name, "size": size })),
+    ))
+}
+
+async fn library_folder(
+    State(app): S,
+    headers: HeaderMap,
+    body: String,
+) -> R<(StatusCode, Json<Value>)> {
+    write_session(&app, &headers)?;
+    let data = parse_json_body(&body)?;
+    let rel = data.get("path").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    if rel.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "Folder path is required."));
+    }
+    let folder = library::safe_path(&app.root, rel)
+        .ok_or((StatusCode::FORBIDDEN, "Hidden paths, traversal and symbolic links are not allowed."))?;
+    if folder == app.root {
+        return Err((StatusCode::BAD_REQUEST, "Folder path is required."));
+    }
+    match tokio::fs::create_dir(&folder).await {
+        Ok(()) => Ok((StatusCode::CREATED, Json(json!({ "ok": true, "path": rel })))),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err((StatusCode::CONFLICT, "A file or folder with that name already exists."))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err((StatusCode::NOT_FOUND, "Parent folder does not exist."))
+        }
+        Err(_) => Err((StatusCode::FORBIDDEN, "Cannot create folder.")),
+    }
+}
+
+async fn library_delete(
+    State(app): S,
+    headers: HeaderMap,
+    Query(at): Query<At>,
+) -> R<Json<Value>> {
+    write_session(&app, &headers)?;
+    let path = library::safe_path(&app.root, &at.path)
+        .ok_or((StatusCode::FORBIDDEN, "Hidden paths, traversal and symbolic links are not allowed."))?;
+    let meta = tokio::fs::symlink_metadata(&path)
+        .await
+        .map_err(|_| (StatusCode::NOT_FOUND, "File not found."))?;
+    if meta.is_dir() {
+        return Err((
+            StatusCode::CONFLICT,
+            "Deleting folders recursively is disabled. Remove files first.",
+        ));
+    }
+    tokio::fs::remove_file(&path)
+        .await
+        .map_err(|_| (StatusCode::FORBIDDEN, "Cannot delete file."))?;
+    app.tickets.lock().unwrap().retain(|_, (ticket_path, _)| ticket_path != &path);
     Ok(Json(json!({ "ok": true })))
+}
+
+async fn library_rename(
+    State(app): S,
+    headers: HeaderMap,
+    body: String,
+) -> R<Json<Value>> {
+    write_session(&app, &headers)?;
+    let data = parse_json_body(&body)?;
+    let source_rel = data.get("source").and_then(Value::as_str).unwrap_or("");
+    let destination_rel = data.get("destination").and_then(Value::as_str).unwrap_or("");
+    if source_rel.is_empty() || destination_rel.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "Source and destination paths are required."));
+    }
+    let source = library::safe_path(&app.root, source_rel)
+        .ok_or((StatusCode::FORBIDDEN, "Hidden paths, traversal and symbolic links are not allowed."))?;
+    let destination = library::safe_path(&app.root, destination_rel)
+        .ok_or((StatusCode::FORBIDDEN, "Hidden paths, traversal and symbolic links are not allowed."))?;
+    if source == app.root || destination == app.root {
+        return Err((StatusCode::BAD_REQUEST, "Cannot rename the shared root."));
+    }
+    if tokio::fs::symlink_metadata(&source).await.is_err() {
+        return Err((StatusCode::NOT_FOUND, "Source does not exist."));
+    }
+    if tokio::fs::symlink_metadata(&destination).await.is_ok() {
+        return Err((StatusCode::CONFLICT, "Destination already exists."));
+    }
+    if tokio::fs::metadata(&source).await.map(|m| m.is_dir()).unwrap_or(false)
+        && destination.starts_with(&source)
+    {
+        return Err((StatusCode::BAD_REQUEST, "A folder cannot be moved inside itself."));
+    }
+    let parent_ok = destination
+        .parent()
+        .and_then(|parent| std::fs::metadata(parent).ok())
+        .map(|meta| meta.is_dir())
+        .unwrap_or(false);
+    if !parent_ok {
+        return Err((StatusCode::NOT_FOUND, "Destination parent folder does not exist."));
+    }
+    tokio::fs::rename(&source, &destination)
+        .await
+        .map_err(|_| (StatusCode::FORBIDDEN, "Cannot rename item."))?;
+    Ok(Json(json!({ "ok": true, "path": destination_rel })))
 }
 
 // ---------- WebSocket remote control ----------
@@ -881,22 +1011,154 @@ async fn handle_socket(socket: WebSocket, app: Arc<App>) {
     }
 }
 
+// ---------- command line ----------
+
+fn usage() -> String {
+    format!(
+        "PocketRemote {VERSION}\nSelf-hosted remote desktop and shared media library.\n\n\
+Usage: pocketremote [OPTIONS]\n\n\
+Options:\n\
+  --host <ADDR>        Bind address (default: POCKETREMOTE_HOST or 127.0.0.1)\n\
+  --port <PORT>        TCP port (default: POCKETREMOTE_PORT or 8765)\n\
+  --share-dir <PATH>   Shared media folder (default: POCKETREMOTE_SHARE or ~/PocketShare)\n\
+  --doctor             Check display, share folder and listener availability, then exit\n\
+  --check-config       Validate configuration and print non-secret settings\n\
+  --generate-pin       Print a random PIN suitable for .env\n\
+  --version            Print version\n\
+  -h, --help           Print help\n\n\
+LAN access: use a trusted private network; never port-forward the HTTP server publicly."
+    )
+}
+
+fn next_arg(args: &mut impl Iterator<Item = String>, flag: &str) -> String {
+    match args.next() {
+        Some(value) => value,
+        None => {
+            eprintln!("error: {flag} requires a value");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn doctor_checks(settings: &Settings, root: &FsPath) -> bool {
+    println!(
+        "Shared folder: {} ({})",
+        root.display(),
+        if root.is_dir() { "available" } else { "not created yet" }
+    );
+    let display = env::var("WAYLAND_DISPLAY").ok().filter(|v| !v.is_empty())
+        .or_else(|| env::var("DISPLAY").ok().filter(|v| !v.is_empty()));
+    println!(
+        "Desktop session: {}",
+        if display.is_some() { "detected" } else { "not detected (screen capture/input may fail)" }
+    );
+    let addr = format!("{}:{}", settings.host, settings.port);
+    match std::net::TcpListener::bind(&addr) {
+        Ok(listener) => {
+            drop(listener);
+            println!("Listener {addr}: available");
+            true
+        }
+        Err(error) => {
+            println!("Listener {addr}: unavailable ({error})");
+            false
+        }
+    }
+}
+
 // ---------- startup ----------
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = dotenvy::dotenv();
-    let settings = Settings::from_env();
-    let share = env::var("POCKETREMOTE_SHARE")
-        .unwrap_or_else(|_| format!("{}/PocketShare", env_string("HOME", ".")));
+    let mut args = env::args().skip(1);
+    let (mut host, mut port, mut share_arg) = (None::<String>, None::<u16>, None::<String>);
+    let (mut doctor, mut check_config) = (false, false);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--generate-pin" => {
+                println!("{}", auth::token());
+                return Ok(());
+            }
+            "--version" => {
+                println!("PocketRemote {VERSION}");
+                return Ok(());
+            }
+            "--help" | "-h" => {
+                println!("{}", usage());
+                return Ok(());
+            }
+            "--doctor" => doctor = true,
+            "--check-config" => check_config = true,
+            "--host" => host = Some(next_arg(&mut args, "--host")),
+            "--port" => {
+                let raw = next_arg(&mut args, "--port");
+                match raw.parse::<i64>() {
+                    Ok(value) if (1..=65535).contains(&value) => port = Some(value as u16),
+                    _ => {
+                        eprintln!("error: --port must be between 1 and 65535");
+                        std::process::exit(2);
+                    }
+                }
+            }
+            "--share-dir" => share_arg = Some(next_arg(&mut args, "--share-dir")),
+            other => {
+                eprintln!("error: unknown option: {other}");
+                std::process::exit(2);
+            }
+        }
+    }
+
+    let mut settings = Settings::from_env_with(!(doctor || check_config));
+    if let Some(value) = host {
+        settings.host = value;
+    }
+    if let Some(value) = port {
+        settings.port = value;
+    }
+    let share = share_arg.unwrap_or_else(|| {
+        env::var("POCKETREMOTE_SHARE")
+            .unwrap_or_else(|_| format!("{}/PocketShare", env_string("HOME", ".")))
+    });
     let root = expand_home(&share);
+    if check_config {
+        println!("Configuration valid");
+        println!("Bind: {}:{}", settings.host, settings.port);
+        println!("Frame rate: {} FPS", settings.fps);
+        println!("Capture width: {}px", settings.max_width);
+        println!("JPEG quality: {}", settings.jpeg_quality);
+        println!("Session idle timeout: {}s (24-hour hard cap)", settings.session_ttl);
+        println!("Shared folder: {}", root.display());
+        let configured = env::var("POCKETREMOTE_PIN")
+            .map(|value| !value.is_empty() && value != "replace-this-with-a-long-random-secret")
+            .unwrap_or(false);
+        if configured {
+            println!("PIN: configured");
+        } else {
+            println!("PIN: temporary (set POCKETREMOTE_PIN in .env to keep it across restarts)");
+        }
+        return Ok(());
+    }
+    if doctor {
+        println!("PocketRemote environment diagnostics");
+        let listener_ok = doctor_checks(&settings, &root);
+        if settings.host != "127.0.0.1" && settings.host != "localhost" && settings.host != "::1" {
+            println!("Network exposure: non-loopback bind; restrict this to a trusted LAN/VPN and use HTTPS for untrusted networks.");
+        }
+        if !listener_ok {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+
     fs::create_dir_all(&root)?;
     let root = root.canonicalize()?;
     let limit_mb = env::var("POCKETREMOTE_MAX_UPLOAD_MB")
         .ok()
-        .and_then(|value| value.trim().parse::<u64>().ok())
-        .unwrap_or(2048);
-    let limit = limit_mb.saturating_mul(1024 * 1024);
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .unwrap_or(2048)
+        .clamp(1, 10240) as u64;
+    let limit = limit_mb * 1024 * 1024;
 
     let preferences = prefs::load_preferences(
         RuntimeSettings::defaults(settings.fps, settings.jpeg_quality),
@@ -935,16 +1197,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/ws", get(ws_handler))
         .route("/api/library", get(library_list))
         .route("/api/library/ticket", post(library_ticket))
+        .route("/api/library/folder", post(library_folder))
+        .route("/api/library/rename", post(library_rename))
         .route(
             "/api/library/file",
-            put(library_upload).layer(DefaultBodyLimit::disable()),
+            put(library_upload)
+                .delete(library_delete)
+                .layer(DefaultBodyLimit::disable()),
         )
         .route("/media/:key", get(media))
         .layer(middleware::from_fn(security_headers))
         .with_state(app);
 
     let addr = format!("{}:{}", settings.host, settings.port);
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    let listener = match tokio::net::TcpListener::bind(&addr).await {
+        Ok(listener) => listener,
+        Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
+            eprintln!(
+                "error: port {} is already in use on {}; choose another with --port or POCKETREMOTE_PORT",
+                settings.port, settings.host
+            );
+            std::process::exit(1);
+        }
+        Err(error) => {
+            eprintln!("error: could not start PocketRemote: {error}");
+            std::process::exit(1);
+        }
+    };
     println!("PocketRemote {VERSION} listening on http://{addr}");
     if settings.host == "127.0.0.1" {
         println!("Loopback-only mode. Set POCKETREMOTE_HOST=0.0.0.0 for trusted LAN access.");

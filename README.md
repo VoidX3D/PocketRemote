@@ -5,15 +5,14 @@ Self-hosted, browser-based remote desktop for your own Linux computer. The inter
 **Architecture reference:** [sithulaka/Couch-Control](https://github.com/sithulaka/Couch-Control) informed the project direction (browser-based desktop control, touch input, and self-hosted access). PocketRemote is a separate implementation and does not bundle Couch-Control source code.
 
 ## Features
-- Responsive glass UI and installable PWA shell
+- Rust server with full remote-desktop and library parity (Python reference implementation retained for tests)
+- Responsive Material 3 Expressive web UI and installable PWA shell
 - Live screen preview with connection state and latency indicator
-- Trackpad mode: movement, click, double-click, right-click, scroll
-- Direct screen mode: tap and drag on the desktop preview
-- Keyboard controls, modifier keys, text input, and allowlisted quick actions (app switch, show desktop, focus address bar)
-- Touch tap-to-click on the trackpad, plus reconnect backoff and automatic recovery when returning to the browser
-- Works from phone or laptop browser; can be installed as a PWA on supported devices
-- PIN authentication, rate-limited login, expiring in-memory sessions
-- Authenticated WebSocket; no token in URL query string
+- Trackpad mode, direct screen control, keyboard input, and allowlisted quick actions
+- Shared media library with audio/video/image previews, uploads, and ticketed downloads
+- PIN authentication, rate-limited login, sliding sessions with a 24-hour cap, quick pairing, device revocation
+- Persistent host preferences, audit log, network diagnostics, and security headers
+- Android companion with host profiles, native local-media library, and permission guidance
 - Safe default: binds to loopback, exposes no arbitrary shell or file API
 - Configuration through environment variables / `.env`
 
@@ -24,31 +23,51 @@ Run the server on the laptop, then open its LAN address from the phone while bot
 Quick actions are deliberately allowlisted. PocketRemote does not expose arbitrary terminal commands, unrestricted file browsing, or covert microphone/camera access. Webcam and audio relay are not implemented in this version; adding them safely requires a separate WebRTC media channel, visible consent controls, browser permission prompts, and clear indicators while media is active. Remote access still requires a private network or an HTTPS setup for browser media APIs.
 
 ## Requirements
-Linux desktop running an interactive X11 session, Python 3.10+, and input/capture permissions. Wayland support varies by compositor and is not guaranteed.
+Linux desktop running an interactive X11 session, Rust stable toolchain (1.88+), Python 3 (used by setup scripts), and input/capture permissions. Wayland support varies by compositor and is not guaranteed.
 
 On Ubuntu:
 ```bash
 sudo apt update
-sudo apt install python3-venv libx11-6 libxtst6
+sudo apt install build-essential libx11-6 libxtst6 libxcb1 python3
+# Install Rust stable from https://rustup.rs if cargo is not already available
 ```
 
 ## Install and run
 ```bash
 git clone https://github.com/YOUR_USERNAME/PocketRemote.git
 cd PocketRemote
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-python3 -c 'import secrets; print(secrets.token_urlsafe(24))'
+bash scripts/bootstrap.sh
+./rust/target/release/pocketremote
 ```
-Put the generated value in `.env` as `POCKETREMOTE_PIN`, then:
-```bash
-python -m pocketremote
-```
-Open `http://127.0.0.1:8765` on the laptop. For a trusted Wi-Fi LAN, set `POCKETREMOTE_HOST=0.0.0.0` in `.env`, restart, then visit `http://LAPTOP_LAN_IP:8765` on your phone.
+`scripts/bootstrap.sh` builds the Rust server and creates `.env` with a random owner-only PIN if one does not exist. To set your own PIN, edit `POCKETREMOTE_PIN` in `.env` before starting.
+
+Open `http://127.0.0.1:8765` on the laptop. For a trusted Wi-Fi LAN, set `POCKETREMOTE_HOST=0.0.0.0` in `.env`, restart, then visit `http://LAPTOP_LAN_IP:8765` on your phone. The Python reference server remains available with `python -m pocketremote` after installing `requirements.txt` into a virtual environment.
 
 For access away from home, use a private network such as Tailscale or a Cloudflare Tunnel protected by Cloudflare Access. A tunnel alone is not an authentication layer. Do not forward port 8765 directly to the public internet. Plain HTTP on a LAN does not encrypt credentials or screen content.
+
+## CLI and shared-file operations
+
+The Rust binary supports explicit startup overrides and diagnostics:
+
+```bash
+./rust/target/release/pocketremote --help
+./rust/target/release/pocketremote --check-config
+./rust/target/release/pocketremote --doctor
+./rust/target/release/pocketremote --generate-pin
+./rust/target/release/pocketremote --host 127.0.0.1 --port 8766
+./rust/target/release/pocketremote --share-dir ~/PocketShare
+```
+
+`--check-config` prints non-secret effective settings. `--doctor` checks display-session availability, shared-folder state, and whether the listener can bind. A missing graphical session is expected on a headless server and means desktop capture/input cannot work there without a display-backed host session. The server defaults to loopback; use `--host 0.0.0.0` only on a trusted private LAN/VPN. The Python reference server exposes the same CLI through `python -m pocketremote`.
+
+The authenticated library supports folder listing, media playback/download tickets, streamed uploads, folder creation, rename, and file deletion. Uploads are streamed to a temporary file, bounded by `POCKETREMOTE_MAX_UPLOAD_MB`, synced, and published without overwriting an existing filename. File operations are confined to `POCKETREMOTE_SHARE`; hidden paths, path traversal, and symbolic links are rejected. Folder deletion is deliberately non-recursive. Viewer sessions can browse but cannot upload, create folders, rename, or delete. Media links are short-lived bearer links (five minutes) and should not be shared.
+
+Additional library configuration:
+
+| Variable | Default | Purpose |
+|---|---:|---|
+| `POCKETREMOTE_SHARE` | `~/PocketShare` | The only directory exposed by the library |
+| `POCKETREMOTE_MAX_UPLOAD_MB` | `2048` | Per-file upload limit (1–10240 MiB) |
 
 ## Configuration
 | Variable | Default | Purpose |
@@ -62,31 +81,35 @@ For access away from home, use a private network such as Tailscale or a Cloudfla
 | `POCKETREMOTE_SESSION_TTL` | `3600` | Session lifetime in seconds |
 
 ## Security model
-- Login is rate-limited by client IP; sessions expire and are invalidated on restart.
+- Login and pairing are rate-limited by client IP; sessions use a sliding idle timeout with a hard 24-hour cap and are invalidated on restart.
 - WebSocket control requires an authenticated session before screen streaming or input is accepted.
-- The app does not expose arbitrary command execution or a filesystem API.
+- The library, settings, audit, network, and device APIs are scoped; no arbitrary command execution is exposed.
 - Anyone controlling the desktop can use applications and permissions available to the logged-in desktop user. Only run this on a computer you own or have permission to administer.
 - Use private networking / HTTPS for off-LAN access. Never publish `.env` or your PIN.
 
 ## Project structure
 ```text
-pocketremote/  Python server, config and desktop adapter
-web/           Responsive UI, styles, JavaScript and PWA manifest
- tests/        Lightweight configuration tests
+rust/          Primary Rust server (src/main.rs, auth, config, desktop, library, audit, network, prefs)
+pocketremote/  Python reference server and tests
+web/           Responsive UI, split library modules, styles, JS and PWA manifest
+android/       Native Android companion (profiles, local MediaStore library, WebView host)
+tests/         Python parity/configuration tests
+deploy/        Optional nginx/Caddy Compose examples
+scripts/       Bootstrap and read-only doctor
+systemd/       Optional user service template
 ```
 
-## Version 0.2: multi-device + Android launcher
+## Multi-device, library and Android companion
 
-- Multiple browser sessions can connect to the same host. Only one remote controller owns input at a time; other sessions receive a view-only stream until they reconnect after the controller disconnects.
-- **Quick pairing:** sign in on the host/admin browser, choose **Generate quick code**, then enter the six-digit code on another browser. Codes expire in 120 seconds and are single-use. Paired sessions cannot change host settings or create new pairing codes.
-- **Settings / Dev:** switch between view-only and single-controller mode, adjust frame rate and JPEG quality, and show basic connection diagnostics. Settings live in memory and reset when the server restarts.
-- Host settings are enforced server-side. Switching to view-only blocks pointer, keyboard, and shortcut events immediately. FPS, JPEG quality, and control mode persist across restarts in an owner-only config file. Revoking or expiring a session also stops its screen stream, including when the client is idle.
-- `systemd/pocketremote.service` is an optional visible user service template for background operation. It starts only when enabled by the logged-in user and restarts on failure; it is not installed or enabled automatically.
-- `android/` contains an Android Studio launcher project. It opens the self-hosted web client inside a native Android shell. It is an initial wrapper, not a fully native remote desktop engine, and it does not yet implement native camera/microphone streaming.
+- Multiple sessions may connect, but only one remote controller owns input at a time; others receive a view-only stream. Pairing codes are six digits, single-use, and expire after 120 seconds; paired sessions cannot change host settings or create codes.
+- Host settings (view mode, FPS, JPEG quality) are enforced server-side and persisted atomically in `$XDG_CONFIG_HOME/pocketremote/runtime.json` with owner-only permissions. Revoking or expiring a session stops its stream even while idle.
+- The `/library` UI is split into `library.html`, `library.css`, `library-ui.js`, and `library.js`, with folder navigation, filters, grid/list views, uploads, previews, audio queue playback, and ticketed media downloads.
+- The Android companion includes named host profiles, permission setup shortcuts, a native `LocalMediaActivity` MediaStore browser, and SQLite-backed recent-open history (`MediaLibraryDb`).
+- `systemd/pocketremote.service` runs the Rust release binary as an optional user service. CI covers Rust, Python tests, and Android assembly.
 
 ### Optional background service on Ubuntu
 
-After placing this repository at `~/PocketRemote` and creating `.venv`:
+After placing this repository at `~/PocketRemote` and running `bash scripts/bootstrap.sh`:
 
 ```bash
 mkdir -p ~/.config/systemd/user
@@ -142,7 +165,7 @@ PocketRemote is not yet a VM/hypervisor manager or a general server provisioning
 
 ## Auto-configuration, DNS and audit logging
 
-For a guided local setup, run `bash scripts/bootstrap.sh`, then `python scripts/doctor.py`. The bootstrap preserves an existing `.env` and creates a random PIN only for a new configuration. The read-only doctor checks dependencies, optional Docker/Tailscale tools, and LAN address discovery.
+For a guided local setup, run `bash scripts/bootstrap.sh`, then `python3 scripts/doctor.py`. The bootstrap builds the Rust release binary, preserves an existing `.env`, and creates a random PIN only for a new configuration. The read-only doctor checks the Rust toolchain/binary, `.env` PIN, optional Docker/Tailscale tools, LAN address discovery, and X11 display.
 
 Authenticated host administrators can query `GET /api/network` for a bounded DNS/Tailscale/tool summary and `GET /api/audit?limit=100` for recent access events. Events are stored in `~/.local/state/pocketremote/audit.jsonl` (or `$XDG_STATE_HOME`). The log excludes PINs, tokens, screen frames, audio, camera frames, and raw input. See [privacy and observability](docs/PRIVACY-AND-OBSERVABILITY.md) and [auto-configuration](docs/AUTO-CONFIG.md).
 
@@ -151,4 +174,4 @@ Camera/microphone streaming, browser-history reading, and arbitrary filesystem a
 
 ### Implementation status
 
-See [implementation status](docs/IMPLEMENTATION-STATUS.md) for the verified Python features, Rust parity gaps, and items intentionally not implemented.
+See [implementation status](docs/IMPLEMENTATION-STATUS.md) for verified features, verification results, and items intentionally not implemented.

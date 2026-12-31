@@ -4,8 +4,15 @@ services:
     container_name: pocketremote
     restart: unless-stopped
     env_file: .env
+    environment:
+      POCKETREMOTE_HOST: "0.0.0.0"
+      POCKETREMOTE_SHARE: /data
+      XDG_CONFIG_HOME: /tmp/pocketremote-config
+      XDG_STATE_HOME: /tmp/pocketremote-state
     ports:
       - "127.0.0.1:8765:8765"
+    volumes:
+      - pocketremote-share:/data
     # This is a web-service container by default. Desktop capture/input is not
     # automatically available inside a container; see docs/deployment/docker.md.
     security_opt:
@@ -16,3 +23,6 @@ services:
     tmpfs:
       - /tmp:size=32m,noexec,nosuid
     pids_limit: 128
+
+volumes:
+  pocketremote-share:

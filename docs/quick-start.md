@@ -6,7 +6,8 @@ PocketRemote is a self-hosted remote desktop controller for a computer you own o
 
 ```bash
 sudo apt update
-sudo apt install -y python3-venv python3-dev libx11-6 libxtst6
+sudo apt install -y build-essential libx11-6 libxtst6 libxcb1 python3
+# Install stable Rust from https://rustup.rs if cargo is not already available
 ```
 
 ## 2. Install the app
@@ -14,16 +15,13 @@ sudo apt install -y python3-venv python3-dev libx11-6 libxtst6
 ```bash
 git clone https://github.com/VoidX3D/PocketRemote.git
 cd PocketRemote
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
+bash scripts/bootstrap.sh
 ```
 
 Edit `.env` and set `POCKETREMOTE_PIN` to a long unique secret. Keep `.env` private. Start with `POCKETREMOTE_HOST=127.0.0.1` and run:
 
 ```bash
-python -m pocketremote
+./rust/target/release/pocketremote
 ```
 
 Open `http://127.0.0.1:8765`. To use a phone on the same trusted Wi-Fi, change the bind address to `0.0.0.0`, restart, and open `http://<laptop-LAN-IP>:8765` on the phone. HTTP on a LAN does not encrypt traffic; prefer a private VPN or protected HTTPS for sensitive use.
@@ -36,7 +34,8 @@ Open the host's browser session, sign in as host administrator, generate a quick
 
 ```bash
 curl http://127.0.0.1:8765/api/health
-python -m pytest -q
+cargo test --manifest-path rust/Cargo.toml
+python3 -m pytest -q   # optional Python reference tests
 ```
 
 The health endpoint is a basic liveness check, not proof that screen capture/input work. Test from a real interactive X11 desktop before relying on it.

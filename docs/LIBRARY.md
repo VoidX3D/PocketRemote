@@ -14,13 +14,15 @@ The web library is served at `/library` and shares the host's configured `POCKET
 - PIN login and a separate one-time pairing-code flow.
 - Folder navigation, breadcrumbs, current-folder search, media-type filters, grid/list layouts, and refresh.
 - Audio playback with next/previous and autoplay controls; video playback and image preview where the browser supports the media type.
-- Uploading multiple files into the current shared folder, subject to host role and upload-size limits.
-- Ticketed file URLs with a one-hour expiry; the host returns inline content for audio/video/images and attachment downloads for other file types.
+- Uploading multiple files into the current shared folder, subject to host role and upload-size limits (1–10240 MiB, default 2048).
+- Creating folders, renaming files/folders, and deleting files (folder deletion is non-recursive); viewer sessions are read-only.
+- Ticketed file URLs with a five-minute (300 second) expiry; the host returns inline content for audio/video/images and attachment downloads for other file types. Serving supports Range requests for seeking.
+- Paths are confined to the shared root; absolute paths, hidden names, `.`/`..` traversal, NUL bytes, and symlinks are rejected. Uploads use a temporary file, fsync, and an atomic no-overwrite hard link, so an existing filename returns a conflict.
 - Files are classified using extension sets for audio, video, images, and documents. This is a convenience classification, not a guarantee that a codec is playable.
 
 ## Host configuration
 
-Set `POCKETREMOTE_SHARE` to an existing folder. The default is `~/PocketShare`. Create the folder before opening the library. Uploads are limited by `POCKETREMOTE_MAX_UPLOAD_MB` (default 2048 MB). Only a controller session may upload; view-only paired sessions may browse and download.
+Set `POCKETREMOTE_SHARE` to the folder you want to expose (default `~/PocketShare`; created on startup if missing). Uploads are limited by `POCKETREMOTE_MAX_UPLOAD_MB` (1–10240 MiB, default 2048). Only a controller or host-admin session may upload, create folders, rename, or delete; view-only paired sessions may browse and download. The Rust server and Python reference expose the same library API; `--share-dir` overrides the shared folder for a single run.
 
 ## Android local library
 

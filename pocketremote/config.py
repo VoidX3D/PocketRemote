@@ -15,12 +15,13 @@ class Settings:
     session_ttl: int
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls, announce_pin: bool = True) -> "Settings":
         pin = os.getenv("POCKETREMOTE_PIN", "")
         if not pin or pin == "replace-this-with-a-long-random-secret":
             pin = secrets.token_urlsafe(24)
             warnings.warn("POCKETREMOTE_PIN unset: a temporary PIN was generated. Set a persistent PIN in .env.", RuntimeWarning)
-            print(f"Temporary PocketRemote PIN: {pin}")
+            if announce_pin:
+                print(f"Temporary PocketRemote PIN: {pin}")
         if len(pin) < 12:
             warnings.warn("POCKETREMOTE_PIN is shorter than 12 characters.", RuntimeWarning)
         return cls(

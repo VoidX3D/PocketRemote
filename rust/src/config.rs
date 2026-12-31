@@ -33,13 +33,17 @@ fn temporary_pin() -> String {
 }
 
 impl Settings {
-    pub fn from_env() -> Self {
+    pub fn from_env_with(announce_pin: bool) -> Self {
         let placeholder = "replace-this-with-a-long-random-secret";
         let pin = match env::var("POCKETREMOTE_PIN") {
             Ok(value) if !value.is_empty() && value != placeholder => value,
             _ => {
                 let pin = temporary_pin();
-                println!("No persistent POCKETREMOTE_PIN set. Temporary PocketRemote PIN: {pin}");
+                if announce_pin {
+                    println!(
+                        "No persistent POCKETREMOTE_PIN set. Temporary PocketRemote PIN: {pin}"
+                    );
+                }
                 pin
             }
         };
