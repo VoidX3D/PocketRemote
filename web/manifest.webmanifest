@@ -1,0 +1,1 @@
+{"name":"PocketRemote","short_name":"PocketRemote","description":"Private browser-based desktop remote","start_url":"/","display":"standalone","background_color":"#080a11","theme_color":"#080a11","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}

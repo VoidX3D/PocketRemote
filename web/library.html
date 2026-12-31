@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PocketRemote library</title>
+<style>:root{color-scheme:light dark;--a:#0a7d68;--l:#8884}@media(prefers-color-scheme:dark){:root{--a:#6fe0c0}}
+body{font:16px system-ui;max-width:720px;margin:auto;padding:16px 16px 110px}a{color:var(--a)}
+input,button{font:inherit;padding:10px;border:1px solid var(--l);border-radius:8px;background:none;color:inherit}
+li{display:flex;border-bottom:1px solid var(--l)}ul{padding:0}li button{flex:1;display:flex;gap:12px;border:0;text-align:left;overflow-wrap:anywhere}
+svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--a);stroke-width:2}footer{position:fixed;inset:auto 0 0;padding:8px;background:Canvas;text-align:center}audio{width:100%;max-width:720px}</style>
+<h1>Library</h1><p><a href="/">Back to remote</a></p>
+<form id="login"><input id="pin" type="password" placeholder="PIN or 6-digit pairing code" required> <button>Sign in</button></form>
+<main id="main" hidden><button id="up">Up one folder</button> <input id="find" type="search" placeholder="Filter this folder"> <label>Upload <input id="file" type="file" multiple></label><ul id="list"></ul></main>
+<p id="msg" role="status"></p><footer><div id="now"></div><audio id="player" controls></audio></footer>
+<script>
+const $=id=>document.getElementById(id);let token='',dir='',items=[],queue=[],at=0;
+const icon={dir:'M3 6h6l2 2h10v11H3z',audio:'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0m11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0',file:'M6 3h8l4 4v14H6zM14 3v4h4'};
+const join=n=>dir?dir+'/'+n:n;
+async function api(url,opt={}){const r=await fetch(url,{...opt,headers:{'X-Session-Token':token,...opt.headers}});if(!r.ok)throw Error(await r.text());return r.json()}
+const run=f=>async e=>{e?.preventDefault();$('msg').textContent='';try{await f(e)}catch(x){$('msg').textContent=x.message}};
+const link=async p=>(await api('/api/library/ticket?path='+encodeURIComponent(p),{method:'POST'})).url;
+async function load(){items=(await api('/api/library?path='+encodeURIComponent(dir))).items;draw()}
+function draw(){const q=$('find').value.toLowerCase();$('list').replaceChildren(...items.filter(i=>i.name.toLowerCase().includes(q)).map(i=>{
+const li=document.createElement('li'),b=document.createElement('button');b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${icon[i.kind]}"/></svg><span></span>`;b.lastChild.textContent=i.name;
+b.onclick=run(async()=>{if(i.kind==='dir'){dir=join(i.name);$('find').value='';await load()}else if(i.kind==='audio'){queue=items.filter(x=>x.kind==='audio').map(x=>join(x.name));at=queue.indexOf(join(i.name));await play()}else location.href=await link(join(i.name))});li.append(b);return li}));
+if(!items.length)$('msg').textContent='This folder is empty. Upload a file to start.'}
+async function play(){$('now').textContent=queue[at].split('/').pop();$('player').src=await link(queue[at]);await $('player').play()}
+$('player').onended=run(async()=>{if(at+1<queue.length){at++;await play()}});
+$('login').onsubmit=run(async()=>{const v=$('pin').value,code=/^\d{6}$/.test(v);token=(await api(code?'/api/pair':'/api/login',{method:'POST',body:JSON.stringify({[code?'code':'pin']:v,device:'Library'})})).token;$('login').hidden=true;$('main').hidden=false;await load()});
+$('up').onclick=run(async()=>{dir=dir.split('/').slice(0,-1).join('/');await load()});$('find').oninput=draw;
+$('file').onchange=run(async()=>{for(const f of $('file').files){$('msg').textContent='Uploading '+f.name;await api('/api/library/file?path='+encodeURIComponent(join(f.name)),{method:'PUT',body:f})}$('file').value='';$('msg').textContent='Upload finished.';await load()});
+</script></html>

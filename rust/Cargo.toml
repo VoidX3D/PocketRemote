@@ -1,0 +1,18 @@
+[package]
+name = "pocketremote"
+version = "0.4.0"
+edition = "2021"
+
+[dependencies]
+axum = { version = "0.7", features = ["ws"] }
+tokio = { version = "1", features = ["full"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rand = "0.8"
+futures-util = "0.3"
+dotenvy = "0.15"
+x11rb = { version = "0.13", features = ["all-extensions"] }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+percent-encoding = "2"

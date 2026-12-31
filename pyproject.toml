@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pocketremote"
+version = "0.3.0"
+description = "A self-hosted browser remote desktop for Linux"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["aiohttp>=3.9,<4", "mss>=9,<11", "Pillow>=10,<13", "pynput>=1.7,<2", "python-dotenv>=1.0,<2"]
+
+[tool.setuptools.packages.find]
+include = ["pocketremote*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

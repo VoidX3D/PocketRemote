@@ -1,0 +1,18 @@
+services:
+  pocketremote:
+    build: .
+    container_name: pocketremote
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8765:8765"
+    # This is a web-service container by default. Desktop capture/input is not
+    # automatically available inside a container; see docs/deployment/docker.md.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    pids_limit: 128

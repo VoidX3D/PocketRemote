@@ -1,0 +1,15 @@
+[Unit]
+Description=PocketRemote personal desktop control server
+After=graphical-session.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/PocketRemote
+ExecStart=%h/PocketRemote/.venv/bin/python -m pocketremote
+Restart=on-failure
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

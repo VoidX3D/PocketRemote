@@ -1,0 +1,18 @@
+services:
+  web:
+    image: nginx:1.28-alpine
+    container_name: pocketremote-lab-web
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - ./html:/usr/share/nginx/html:ro
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
